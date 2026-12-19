@@ -1,5 +1,5 @@
 ---
-harnesses: [codex]
+agentbld-harnesses: [codex]
 ---
 
 ## Inline review

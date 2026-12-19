@@ -174,3 +174,78 @@ func TestSkillFragmentMetadataAfterWholeSkillReplacement(t *testing.T) {
 		t.Fatalf("whole skill merge: %s", got)
 	}
 }
+
+func TestDisabledSkillOmitsAllAssets(t *testing.T) {
+	for _, file := range []string{"SKILL.md", "SKILL.md.d/10-main.md"} {
+		t.Run(file, func(t *testing.T) {
+			f := newSkillPlanFixture(t)
+			f.put(f.layer, "skills/Beta/"+file, "---\nname: Beta\ndescription: Staged\nagentbld-disabled: true\n---\nHidden\n")
+			f.put(f.layer, "skills/Beta/references/example.md", "support")
+			plan := f.plan()
+			if len(plan.Skills) != 1 || plan.Skills["Alpha"] == "" {
+				t.Fatalf("unexpected skills: %v", plan.Skills)
+			}
+			for _, paths := range [][]string{SortedKeys(plan.Files), SortedKeys(plan.Dirs), SortedKeys(plan.Contents)} {
+				for _, path := range paths {
+					if strings.HasPrefix(path, "skills/Beta") {
+						t.Errorf("disabled skill left %s in the plan", path)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSkillDisabledOverride(t *testing.T) {
+	f := newSkillPlanFixture(t)
+	later := filepath.Join(f.sections, "50-later")
+	f.put(later, "skills/Alpha/SKILL.md.d/20-disable.md", "---\nagentbld-harnesses: [alpha]\nagentbld-disabled: true\n---\n")
+	registry := Registry{"alpha": {}, "beta": {}}
+	for _, harness := range []string{"alpha", "beta"} {
+		plan, err := registry.BuildPlan([]string{f.sections}, true, harness)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := plan.Skills["Alpha"]; ok != (harness == "beta") {
+			t.Fatalf("unexpected skills for %s: %v", harness, plan.Skills)
+		}
+	}
+	f.put(later, "skills/Alpha/SKILL.md.d/30-enable.md", "---\nagentbld-disabled: false\n---\nMore\n")
+	got := string(f.plan().Contents["skills/Alpha/SKILL.md"])
+	if strings.Contains(got, "agentbld-disabled:") || !strings.Contains(got, "Original body") || !strings.Contains(got, "More") {
+		t.Fatalf("re-enabled skill: %s", got)
+	}
+}
+
+func TestSkillDisabledFalseIsRendererOnly(t *testing.T) {
+	f := newSkillPlanFixture(t)
+	f.put(f.layer, "skills/Alpha/SKILL.md", "---\nname: Alpha\ndescription: Test\ndisabled: true\nagentbld-disabled: false\nmetadata:\n  agentbld-disabled: true\n---\nBody\n")
+	got := string(f.plan().Contents["skills/Alpha/SKILL.md"])
+	if strings.Contains(got, "agentbld-disabled: false") || !strings.Contains(got, "\ndisabled: true") || !strings.Contains(got, "agentbld-disabled: true") || !strings.Contains(got, "Body") {
+		t.Fatalf("unexpected output: %s", got)
+	}
+}
+
+func TestSkillDisabledRequiresBoolean(t *testing.T) {
+	for _, value := range []string{`"true"`, "1", "null", "[]", "{}"} {
+		t.Run(value, func(t *testing.T) {
+			f := newSkillPlanFixture(t)
+			f.put(f.layer, "skills/Alpha/SKILL.md.d/10-invalid.md", "---\nagentbld-disabled: "+value+"\n---\n")
+			_, err := (Registry{"alpha": {}}).BuildPlan([]string{f.sections}, true, "alpha")
+			if err == nil || !strings.Contains(err.Error(), "agentbld-disabled") || !strings.Contains(err.Error(), "10-invalid.md") {
+				t.Fatalf("expected an error naming the key and file, got %v", err)
+			}
+		})
+	}
+}
+
+func TestUnprefixedFieldsRemainSkillMetadata(t *testing.T) {
+	f := newSkillPlanFixture(t)
+	f.put(f.layer, "skills/Alpha/SKILL.md.d/10-fields.md", "---\nharnesses: [other]\ndisabled: true\n---\nAdded body\n")
+	got := string(f.plan().Contents["skills/Alpha/SKILL.md"])
+	for _, want := range []string{"harnesses:", "other", "disabled: true", "Added body"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}

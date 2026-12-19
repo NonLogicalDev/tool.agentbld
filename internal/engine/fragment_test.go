@@ -7,7 +7,14 @@ import (
 )
 
 func TestFragmentHarnessValidation(t *testing.T) {
-	for _, header := range []string{"harnesses: alpha", "harnesses: []", "harnesses: [typo]", "harnesses: [alpha, alpha]", "harnesses: [null]", "harnesses: [alpha]\nharnesses: [beta]"} {
+	for _, header := range []string{
+		"agentbld-harnesses: alpha",
+		"agentbld-harnesses: []",
+		"agentbld-harnesses: [typo]",
+		"agentbld-harnesses: [alpha, alpha]",
+		"agentbld-harnesses: [null]",
+		"agentbld-harnesses: [alpha]\nagentbld-harnesses: [beta]",
+	} {
 		t.Run(header, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "fragment.md")

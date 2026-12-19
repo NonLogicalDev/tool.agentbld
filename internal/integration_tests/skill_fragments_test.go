@@ -61,3 +61,30 @@ func TestSkillFragmentsAssembleAcrossSectionsAndHarnesses(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillDisabledSync(t *testing.T) {
+	f := newContractFixture(t)
+	open, claude := filepath.Join(f.root, "opencode"), filepath.Join(f.root, "claude")
+	market := filepath.Join(f.root, "market", ".agents", "plugins")
+	f.put(f.layer, "skills/Staged/SKILL.md", "---\nname: Staged\ndescription: Optional skill\n---\nBody\n")
+	f.put(f.layer, "skills/Staged/references/help.md", "Help")
+	for _, value := range []string{"false", "true", "false"} {
+		f.put(f.layer, "skills/Staged/SKILL.md.d/90-toggle.md", "---\nagentbld-disabled: "+value+"\n---\n")
+		lifecycleRun(t, f, 0, "render", "--sync", "--sections-dir", filepath.Join(f.config, "sections"), "--render-dir", f.render,
+			`--mode=codex:{"agents":true,"skills":true,"plugin":"skills"}`, "--mode=opencode", "--mode=claude",
+			"--codex-dir", f.codex, "--opencode-dir", open, "--claude-dir", claude, "--codex-marketplace-home", market)
+		for _, root := range []string{f.codex, open, claude, filepath.Join(market, "skillset")} {
+			f.read(filepath.Join(root, "skills/Alpha/SKILL.md"))
+			dir := filepath.Join(root, "skills/Staged")
+			if value == "true" {
+				f.absent(dir)
+				continue
+			}
+			got := f.read(filepath.Join(dir, "SKILL.md"))
+			if strings.Contains(got, "agentbld-disabled") || !strings.Contains(got, "Body") {
+				t.Errorf("unexpected skill at %s: %q", dir, got)
+			}
+			f.read(filepath.Join(dir, "references/help.md"))
+		}
+	}
+}

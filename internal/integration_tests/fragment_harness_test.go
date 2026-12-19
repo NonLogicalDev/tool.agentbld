@@ -8,12 +8,12 @@ import (
 
 func TestFragmentHarnessSelection(t *testing.T) {
 	f := newContractFixture(t)
-	f.put(f.layer, "AGENTS.md.d/40-choice.md", "---\nharnesses: [codex, opencode]\n---\nEarly instruction\n")
-	f.put(f.layer, "skills/Alpha/SKILL.md.d/40-choice.md", "---\nharnesses: [codex, opencode]\nmetadata:\n  selected: early\n---\nEarly skill\n")
-	f.put(f.layer, "skills/OnlyClaude/SKILL.md.d/10-skill.md", "---\nharnesses: [claude]\nname: OnlyClaude\ndescription: Claude only\n---\nClaude skill\n")
+	f.put(f.layer, "AGENTS.md.d/40-choice.md", "---\nagentbld-harnesses: [codex, opencode]\n---\nEarly instruction\n")
+	f.put(f.layer, "skills/Alpha/SKILL.md.d/40-choice.md", "---\nagentbld-harnesses: [codex, opencode]\nmetadata:\n  selected: early\n---\nEarly skill\n")
+	f.put(f.layer, "skills/OnlyClaude/SKILL.md.d/10-skill.md", "---\nagentbld-harnesses: [claude]\nname: OnlyClaude\ndescription: Claude only\n---\nClaude skill\n")
 	later := filepath.Join(f.config, "sections", "90-later")
-	f.put(later, "AGENTS.md.d/40-choice.md", "---\r\nharnesses: [claude]\r\nextra: ignored\r\n---\r\nClaude instruction\r\n")
-	f.put(later, "skills/Alpha/SKILL.md.d/40-choice.md", "---\nharnesses: [claude]\nmetadata:\n  selected: claude\n---\nClaude addition\n")
+	f.put(later, "AGENTS.md.d/40-choice.md", "---\r\nagentbld-harnesses: [claude]\r\nextra: ignored\r\n---\r\nClaude instruction\r\n")
+	f.put(later, "skills/Alpha/SKILL.md.d/40-choice.md", "---\nagentbld-harnesses: [claude]\nmetadata:\n  selected: claude\n---\nClaude addition\n")
 	lifecycleRun(t, f, 0, "render", "--sections-dir", filepath.Join(f.config, "sections"), "--render-dir", f.render, `--mode=codex:{"agents":true,"skills":true,"plugin":"full"}`, "--mode=opencode", `--mode=claude:{"agents":true,"skills":true,"plugin":"skills"}`)
 	for _, harness := range []string{"codex", "opencode", "claude"} {
 		t.Run(harness, func(t *testing.T) {

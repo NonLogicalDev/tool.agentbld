@@ -87,7 +87,7 @@ A section is a numbered directory such as `20-work`. Pass the parent directory w
 Agentbld processes its sections in name order.
 
 Later sections can replace an instruction fragment or resource with the same path, or add new fragments to a skill.
-Filter a fragment with `harnesses` in its YAML frontmatter. See the [source sections guide][source-sections].
+Filter a fragment with `agentbld-harnesses` in its YAML frontmatter. Rename existing `harnesses` selectors before rendering. An unprefixed field no longer filters fragments. See the [source sections guide][source-sections].
 
 ```text
 sections/
@@ -132,6 +132,21 @@ Each harness defines its instruction filename and can add files such as command 
   skill name. A later fragment with the same filename replaces the earlier one.
 - The example extends the [shared design planning skill][design-base] with a [team review fragment][design-team]
   and a delivery fragment. Render combines them into [one `SKILL.md`][design-rendered].
+
+### Disable a skill
+
+Set `agentbld-disabled: true` at the top level of a skill's YAML frontmatter to omit the skill and its supporting files from standalone and plugin output. You can set it in `SKILL.md` or a matching fragment in `SKILL.md.d/`.
+
+For example, add this fragment to `skills/Example/SKILL.md.d/90-disable.md` to disable Example only in Codex. Omit the `agentbld-harnesses` line to disable it everywhere.
+
+```yaml
+---
+agentbld-harnesses: [codex]
+agentbld-disabled: true
+---
+```
+
+The last matching fragment that sets `agentbld-disabled` wins. Use `agentbld-disabled: false` to re-enable a skill. Both values must be YAML booleans. Agentbld removes the field from rendered skills. Render and sync again to apply the change.
 
 ### Reference placeholders
 

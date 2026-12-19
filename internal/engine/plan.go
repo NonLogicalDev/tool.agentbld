@@ -170,6 +170,24 @@ func validateSkillMetadataNode(node *yaml.Node) error {
 	return nil
 }
 
+// takeSkillDisabled consumes the top-level setting before merging skill metadata.
+// A missing field leaves the previous fragment's setting in effect.
+func takeSkillDisabled(meta *yaml.Node) (*bool, error) {
+	for i := 0; i < len(meta.Content); i += 2 {
+		if meta.Content[i].Value != "agentbld-disabled" {
+			continue
+		}
+		value := meta.Content[i+1]
+		var disabled bool
+		if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" || value.Decode(&disabled) != nil {
+			return nil, fmt.Errorf("agentbld-disabled must be a boolean")
+		}
+		meta.Content = append(meta.Content[:i], meta.Content[i+2:]...)
+		return &disabled, nil
+	}
+	return nil, nil
+}
+
 // FragmentForHarness reads fragment metadata and removes the renderer-only selector.
 func (registry Registry) FragmentForHarness(path, harness string) ([]byte, bool, error) {
 	b, err := os.ReadFile(path)
@@ -202,18 +220,18 @@ func (registry Registry) FragmentForHarness(path, harness string) ([]byte, bool,
 		return nil, false, fmt.Errorf("invalid YAML frontmatter: %s: %w", path, err)
 	}
 	for i := 0; i < len(meta.Content); i += 2 {
-		if meta.Content[i].Value != "harnesses" {
+		if meta.Content[i].Value != "agentbld-harnesses" {
 			continue
 		}
 		list := meta.Content[i+1]
 		if list.Kind != yaml.SequenceNode || len(list.Content) == 0 {
-			return nil, false, fmt.Errorf("harnesses must be a non-empty list: %s", path)
+			return nil, false, fmt.Errorf("agentbld-harnesses must be a non-empty list: %s", path)
 		}
 		match := false
 		seen := map[string]bool{}
 		for _, item := range list.Content {
 			if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
-				return nil, false, fmt.Errorf("harnesses must contain harness names: %s", path)
+				return nil, false, fmt.Errorf("agentbld-harnesses must contain harness names: %s", path)
 			}
 			if _, ok := registry[item.Value]; !ok {
 				return nil, false, fmt.Errorf("unknown harness %q in %s", item.Value, path)
@@ -471,7 +489,6 @@ func (registry Registry) BuildPlan(sections []string, includeGuidance bool, harn
 			continue
 		}
 		dst := filepath.Join("skills", name)
-		p.Dirs[dst] = true
 		fragmentMap := skillFragments[name]
 		{
 			paths := []string{}
@@ -485,6 +502,7 @@ func (registry Registry) BuildPlan(sections []string, includeGuidance bool, harn
 			var metadata *yaml.Node
 			var bodies []string
 			var singleOriginal []byte
+			var disabled bool
 			for _, path := range paths {
 				var b []byte
 				var err error
@@ -527,6 +545,14 @@ func (registry Registry) BuildPlan(sections []string, includeGuidance bool, harn
 					if err := validateSkillMetadataNode(incoming); err != nil {
 						return nil, fmt.Errorf("invalid skill YAML frontmatter: %s: %w", path, err)
 					}
+					override, err := takeSkillDisabled(incoming)
+					if err != nil {
+						return nil, fmt.Errorf("%s: %w", path, err)
+					}
+					if override != nil {
+						disabled = *override
+						singleOriginal = nil // Render without the control field.
+					}
 					if metadata == nil {
 						metadata = incoming
 						source = path
@@ -541,6 +567,10 @@ func (registry Registry) BuildPlan(sections []string, includeGuidance bool, harn
 			}
 			if metadata == nil {
 				return nil, fmt.Errorf("skill has no YAML frontmatter: %s", p.Skills[name])
+			}
+			if disabled {
+				delete(p.Skills, name)
+				continue
 			}
 			metadataBytes, err := yaml.Marshal(metadata)
 			if err != nil {
@@ -564,6 +594,7 @@ func (registry Registry) BuildPlan(sections []string, includeGuidance bool, harn
 			if desc, ok := check["description"].(string); !ok || strings.TrimSpace(desc) == "" {
 				return nil, fmt.Errorf("invalid skill description in frontmatter: %s", source)
 			}
+			p.Dirs[dst] = true
 			target := filepath.Join(dst, "SKILL.md")
 			p.Files[target] = source
 			p.Contents[target] = assembled

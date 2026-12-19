@@ -38,7 +38,7 @@ Inspect `.tmp/example-work/latest/` or browse the [saved work output](output/).
   [rendered Codex plugin skill][design-plugin], the link uses the `example-skills` namespace.
 - **Embed instructions in a skill** — the [Agent_Guidance template][guidance] uses `{{%_agents_%}}`.
   The [rendered skill][guidance-rendered] contains the assembled instructions and the resources they reference.
-- **Target a harness** — [inline review][codex-only] uses `harnesses: [codex]` in its frontmatter.
+- **Target a harness** — [inline review][codex-only] uses `agentbld-harnesses: [codex]` in its frontmatter.
 
 Compare a fresh work render with the saved output.
 
