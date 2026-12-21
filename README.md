@@ -64,6 +64,26 @@ nix profile install github:NonLogicalDev/tool.agentbld
 
 From a checkout, run `nix run . -- --version` or build with `nix build .`.
 
+### Home Manager
+
+Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake. Include `inputs.agentbld.homeModules.default` in your Home Manager module list. The same module is available as `inputs.agentbld.homeModules.agentbld` or directly from [nix/home-manager](nix/home-manager/).
+
+```nix
+{
+  programs.agentbld = {
+    enable = true;
+    sectionsDirs = [ ./sections ];
+    modes.codex.plugin = "skills";
+    modes.opencode = { };
+  };
+}
+```
+
+- Set only `enable = true` to install the CLI.
+- Set `sectionsDirs` to render on activation. Later directories take precedence. Use a Nix path such as `./sections` to copy the source into the Nix store or an absolute string to read a local checkout at activation time.
+- Set `syncOnActivation = true` to sync the rendered generation. Without an explicit mode, agentbld uses Codex. With explicit modes, it selects only the listed tools.
+- Use [the Home Manager example](examples/nix/home.nix) to preview all three tools and define a [sync profile](#sync-profiles). See [options.nix](nix/home-manager/options.nix) for destination overrides.
+
 ### Nix without flakes
 
 From a checkout with `nixpkgs` in `NIX_PATH`:

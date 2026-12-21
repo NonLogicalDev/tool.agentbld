@@ -22,11 +22,10 @@ buildGoModule {
   subPackages = [ "cmd/agentbld" ];
 
   env.CGO_ENABLED = "0";
-  ldflags = [
-    "-s"
-    "-w"
-    "-X main.version=${version}"
-  ] ++ lib.optional (revision != null) "-X main.commit=${revision}";
+  ldflags = lib.concatLists [
+    [ "-s" "-w" "-X main.version=${version}" ]
+    (lib.optional (revision != null) "-X main.commit=${revision}")
+  ];
 
   checkPhase = ''
     runHook preCheck
@@ -38,6 +37,10 @@ buildGoModule {
     description = "Render and sync layered agent configuration";
     homepage = "https://github.com/NonLogicalDev/tool.agentbld";
     mainProgram = "agentbld";
-    platforms = lib.platforms.darwin ++ lib.platforms.linux ++ lib.platforms.freebsd;
+    platforms = lib.concatLists [
+      lib.platforms.darwin
+      lib.platforms.linux
+      lib.platforms.freebsd
+    ];
   };
 }
