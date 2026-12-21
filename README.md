@@ -128,6 +128,32 @@ Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake.
 
 Set `cliProfile` to export a [sync profile](#sync-profiles) for numbered replay. For example, `agentbld sync 1 --profile work` syncs generation 1 from the work history. Exported names must be unique across configurations. The [Home Manager example](examples/nix/home.nix) previews two profiles.
 
+#### Layer work sections over personal sections
+
+Define the shared sources in your personal Home Manager module.
+
+```nix
+# personal.nix
+{
+  programs.agentbld.configurations.personal.sectionsDirs = [ ./personal/sections ];
+}
+```
+
+Import the following module only on work machines. Use the same configuration name and `lib.mkAfter` so work directories follow the personal ones regardless of import order.
+
+```nix
+# work.nix
+{ lib, ... }:
+{
+  programs.agentbld.configurations.personal.sectionsDirs = lib.mkAfter [
+    ./company/sections
+    ./team/sections
+  ];
+}
+```
+
+For a fragment with the same filename in all three directories, the team version wins. Other personal fragments remain available. Every profile under `personal` sees the combined sources. Use a separate configuration if only some profiles should include work material.
+
 ### Nix without flakes
 
 From a checkout with `nixpkgs` in `NIX_PATH`:

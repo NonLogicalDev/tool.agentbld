@@ -1,11 +1,12 @@
 { pkgs, home-manager, module, package }:
 
 let
-  configure = settings: (home-manager.lib.homeManagerConfiguration {
+  configureWith = imports: settings: (home-manager.lib.homeManagerConfiguration {
     inherit pkgs;
     modules = [
       module
       {
+        inherit imports;
         home = {
           username = "alice";
           homeDirectory = "/home/alice";
@@ -16,6 +17,7 @@ let
     ];
   }).config;
 
+  configure = configureWith [ ];
   disabled = configure { };
   cli = configure { enable = true; };
   example = (import ../../examples/nix/home.nix).programs.agentbld;
@@ -33,15 +35,19 @@ let
 
   extra = pkgs.runCommand "extra-sections" { } ''
     mkdir -p "$out/99-extra/AGENTS.md.d"
-    echo 'Extra scope' > "$out/99-extra/AGENTS.md.d/99-extra.md"
+    echo 'Extra scope' > "$out/99-extra/AGENTS.md.d/40-working-agreement.md"
   '';
 
-  sync = configure {
+  personal = { programs.agentbld.configurations = example.configurations; };
+  work = { lib, ... }: {
+    programs.agentbld.configurations.personal.sectionsDirs = lib.mkAfter [ "${extra}" ];
+  };
+
+  sources = imports: (configureWith imports { enable = true; }).programs.agentbld.configurations.personal.sectionsDirs;
+  expected = [ ../../examples/input-sections "${extra}" ];
+
+  sync = configureWith [ personal work ] {
     enable = true;
-    configurations.personal = {
-      inherit (example.configurations.personal) profiles;
-      sectionsDirs = [ ../../examples/input-sections "${extra}" ];
-    };
     configurations.unused.sectionsDirs = [ "/unused" ];
     activations = [
       { configuration = "personal"; }
@@ -52,6 +58,8 @@ let
   activation = cfg: pkgs.writeText "activate-agentbld" cfg.home.activation.agentbld.data;
   profile = name: sync.xdg.configFile."agentbld/${name}.json".source;
 in
+assert sources [ personal work ] == expected;
+assert sources [ work personal ] == expected;
 assert pkgs.lib.hasInfix "/personal/default" implicit.home.activation.agentbld.data;
 assert !(disabled.home.activation ? agentbld);
 assert !(builtins.elem package disabled.home.packages);
@@ -79,7 +87,7 @@ pkgs.runCommand "agentbld-home-manager" { } ''
   test ! -e "$XDG_STATE_HOME"
 
   activate ${activation preview}
-  test -s "$state/default/latest/codex/AGENTS.md"
+  grep -q "^## Team workflow" "$state/default/latest/codex/AGENTS.md"
   test -s "$state/default/latest/opencode/AGENTS.md"
   test ! -e "$state/default/latest/claude"
   test -s "$state/work/latest/claude/CLAUDE.md"
@@ -90,6 +98,7 @@ pkgs.runCommand "agentbld-home-manager" { } ''
   activate ${activation sync}
   grep -q "Extra scope" "$HOME/.codex/AGENTS.md"
   grep -q "Extra scope" "$HOME/.codex-work/AGENTS.md"
+  if grep -q "^## Team workflow" "$HOME/.codex/AGENTS.md"; then exit 1; fi
   test -s "$HOME/.claude-work/CLAUDE.md"
   test -s "$XDG_CONFIG_HOME/opencode/AGENTS.md"
   test -d "$HOME/.agents/plugins/demo"

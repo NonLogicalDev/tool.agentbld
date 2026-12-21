@@ -7,7 +7,11 @@
     sectionsDirs = lib.mkOption {
       type = lib.types.nonEmptyListOf lib.types.path;
       example = lib.literalExpression ''[ ./sections "/home/alice/work/sections" ]'';
-      description = "Shared source directories in order of increasing precedence.";
+      description = ''
+        Source directories shared by all profiles in this configuration.
+        Later directories take precedence. Use `lib.mkAfter` to append work sections
+        from another Home Manager module.
+      '';
     };
 
     profiles = lib.mkOption {
