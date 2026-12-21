@@ -3,29 +3,29 @@
   programs.agentbld = {
     enable = true;
 
-    # Each configuration runs agentbld render on activation.
-    configurations.default = {
+    configurations.personal = {
       sectionsDirs = [ ../input-sections ];
-      modes = {
-        codex = {
-          plugin = "skills";
-          plugin_name = "demo";
-        };
-        claude = { };
-        opencode.plugins = false;
+
+      profiles.default = {
+        modes.codex = { };
+        modes.opencode.plugins = false;
+        cliProfile = "default";
+      };
+
+      profiles.work = {
+        modes.codex.plugin = "skills";
+        modes.codex.plugin_name = "demo";
+        modes.claude = { };
+        codexDir = "~/.codex-work";
+        claudeDir = "~/.claude-work";
+        cliProfile = "work";
       };
     };
 
-    configurations.review = {
-      sectionsDirs = [ ../input-sections ];
-      modes.codex.skills = false;
-    };
-
-    # Select either profile explicitly with agentbld sync <number> --profile <name>.
-    profiles.default.modes = [ "opencode" ];
-    profiles.work = {
-      modes = [ "claude" ];
-      claude_dir = "~/.claude-work";
-    };
+    # Preview both profiles. Remove sync = false to deploy a profile.
+    activations = [
+      { configuration = "personal"; sync = false; }
+      { configuration = "personal"; profile = "work"; sync = false; }
+    ];
   };
 }

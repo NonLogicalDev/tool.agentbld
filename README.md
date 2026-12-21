@@ -102,23 +102,31 @@ Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake.
 {
   programs.agentbld = {
     enable = true;
-    configurations.default = {
+
+    configurations.personal = {
       sectionsDirs = [ ./sections ];
-      modes.codex.plugin = "skills";
-      modes.opencode = { };
+      profiles.default.modes.codex = { };
+      profiles.work = {
+        modes.codex.plugin = "skills";
+        codexDir = "~/.codex-work";
+        cliProfile = "work";
+      };
     };
 
-    profiles.default.modes = [ "opencode" ];
+    activations = [
+      { configuration = "personal"; }
+      { configuration = "personal"; profile = "work"; sync = false; }
+    ];
   };
 }
 ```
 
-- `enable = true` installs the CLI.
-- Each [configuration](nix/home-manager/configuration.nix) runs `agentbld render` on activation. Set `syncOnActivation = true` inside a configuration to add `--sync`. Give configurations that sync the same tool distinct destinations.
-- `configurations.default` uses the CLI state directory. Other configurations keep separate histories under `$XDG_STATE_HOME/agentbld/.configurations/<name>`. Set `renderDir` to choose another path.
-- Each [profile](#sync-profiles) writes a JSON file for numbered sync. For example, `agentbld sync 1 --profile default` selects only OpenCode. A matching name does not select a profile during render.
+- A [configuration](nix/home-manager/configuration.nix) shares its sources across profiles. Later directories in `sectionsDirs` take precedence. Nix paths enter the store. Absolute strings refer to a local checkout at activation time.
+- A [profile](nix/home-manager/profile.nix) selects harnesses, mode options and destinations. Use separate destinations when syncing two profiles for the same tool.
+- [Activations](nix/home-manager/activation.nix) run in list order. Each selects a configuration and a profile, which defaults to `default`. The first entry above renders and syncs. The second only renders. An empty list runs neither command.
+- Each pair has a generation history under `$XDG_STATE_HOME/agentbld/.configurations/<configuration>/<profile>`. The `default` profile of the `default` configuration uses the usual agentbld state directory. Set `renderDir` in a profile to override its history location.
 
-The [Home Manager example](examples/nix/home.nix) defines two configurations and two independent profiles. Use Nix paths for sections that belong in the store or absolute strings for local checkouts. Later entries in `sectionsDirs` take precedence.
+Set `cliProfile` to export a [sync profile](#sync-profiles) for numbered replay. For example, `agentbld sync 1 --profile work` syncs generation 1 from the work history. Exported names must be unique across configurations. The [Home Manager example](examples/nix/home.nix) previews two profiles.
 
 ### Nix without flakes
 

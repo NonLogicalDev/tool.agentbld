@@ -20,8 +20,16 @@ let
   cli = configure { enable = true; };
   example = (import ../../examples/nix/home.nix).programs.agentbld;
   preview = configure example;
-  profilesOnly = configure { inherit (example) enable profiles; };
-  default = example.configurations.default;
+  definitions = configure { inherit (example) enable configurations; };
+
+  implicit = configure {
+    enable = true;
+    configurations.personal = {
+      sectionsDirs = [ ../../examples/input-sections ];
+      profiles.work.modes.claude = { };
+    };
+    activations = [ { configuration = "personal"; } ];
+  };
 
   extra = pkgs.runCommand "extra-sections" { } ''
     mkdir -p "$out/99-extra/AGENTS.md.d"
@@ -30,74 +38,72 @@ let
 
   sync = configure {
     enable = true;
-    configurations.review = example.configurations.review;
-    configurations.default = pkgs.lib.mergeAttrsList [
-      default
-      {
-        sectionsDirs = pkgs.lib.concatLists [ default.sectionsDirs [ "${extra}" ] ];
-        syncOnActivation = true;
-      }
+    configurations.personal = {
+      inherit (example.configurations.personal) profiles;
+      sectionsDirs = [ ../../examples/input-sections "${extra}" ];
+    };
+    configurations.unused.sectionsDirs = [ "/unused" ];
+    activations = [
+      { configuration = "personal"; }
+      { configuration = "personal"; profile = "work"; }
     ];
   };
 
-  # Run the generated commands inside the build directory.
-  activate = cfg: pkgs.writeText "activate-agentbld" cfg.home.activation.agentbld.data;
+  activation = cfg: pkgs.writeText "activate-agentbld" cfg.home.activation.agentbld.data;
+  profile = name: sync.xdg.configFile."agentbld/${name}.json".source;
 in
+assert pkgs.lib.hasInfix "/personal/default" implicit.home.activation.agentbld.data;
 assert !(disabled.home.activation ? agentbld);
 assert !(builtins.elem package disabled.home.packages);
 assert builtins.elem package cli.home.packages;
 assert !(cli.home.activation ? agentbld);
-assert !(profilesOnly.home.activation ? agentbld);
-assert !(sync.xdg.configFile ? "agentbld/default.json");
+assert !(definitions.home.activation ? agentbld);
+assert !(sync.xdg.configFile ? "agentbld/unused.json");
 pkgs.runCommand "agentbld-home-manager" { } ''
   source ${home-manager}/lib/bash/home-manager.sh
   export HOME="$(pwd -P)/test home"
-  mkdir -p "$HOME"
   export XDG_CONFIG_HOME="$HOME/.config"
   export XDG_STATE_HOME="$HOME/.local/state"
-  state="$XDG_STATE_HOME/agentbld"
+  mkdir -p "$XDG_CONFIG_HOME/agentbld"
+  state="$XDG_STATE_HOME/agentbld/.configurations/personal"
 
-  review="$state/.configurations/review"
+  # Substitute the sandbox home for the fixture's declared home.
   activate() {
     sed "s|/home/alice|$HOME|g" "$1" > ./activate.sh
     source ./activate.sh
   }
 
   DRY_RUN=1
-  activate ${activate sync}
+  activate ${activation sync}
   unset DRY_RUN
-  test ! -e "$state"
+  test ! -e "$XDG_STATE_HOME"
 
-  activate ${activate preview}
-  test -s "$state/latest/codex/AGENTS.md"
-  test -s "$state/latest/claude/CLAUDE.md"
-  test -s "$state/latest/opencode/AGENTS.md"
-  test -s "$review/latest/codex/AGENTS.md"
-  test ! -e "$review/latest/claude"
-  reviewLatest=$(readlink "$review/latest")
+  activate ${activation preview}
+  test -s "$state/default/latest/codex/AGENTS.md"
+  test -s "$state/default/latest/opencode/AGENTS.md"
+  test ! -e "$state/default/latest/claude"
+  test -s "$state/work/latest/claude/CLAUDE.md"
+  test ! -e "$state/work/latest/opencode"
   test ! -e "$HOME/.codex"
-  test ! -e "$HOME/.claude"
-  test ! -e "$XDG_CONFIG_HOME/opencode"
+  test ! -e "$HOME/.codex-work"
 
-  activate ${activate sync}
+  activate ${activation sync}
   grep -q "Extra scope" "$HOME/.codex/AGENTS.md"
-  test -s "$HOME/.claude/CLAUDE.md"
+  grep -q "Extra scope" "$HOME/.codex-work/AGENTS.md"
+  test -s "$HOME/.claude-work/CLAUDE.md"
   test -s "$XDG_CONFIG_HOME/opencode/AGENTS.md"
   test -d "$HOME/.agents/plugins/demo"
-  test ! -e "$HOME/.codex/skills/Code_DesignPlan"
-  latest=$(readlink "$state/latest")
-  activate ${activate sync}
-  test "$(readlink "$state/latest")" = "$latest"
+  test -s "$HOME/.codex/skills/Code_DesignPlan/SKILL.md"
+  test ! -e "$HOME/.codex-work/skills/Code_DesignPlan"
 
-  test "$(readlink "$review/latest")" = "$reviewLatest"
-  mkdir -p "$XDG_CONFIG_HOME/agentbld"
-  ln -s ${profilesOnly.xdg.configFile."agentbld/default.json".source} "$XDG_CONFIG_HOME/agentbld/default.json"
-  ${package}/bin/agentbld sync 1 --profile default
-  test -s "$XDG_CONFIG_HOME/opencode/AGENTS.md"
-  if grep -q "Extra scope" "$XDG_CONFIG_HOME/opencode/AGENTS.md"; then exit 1; fi
-  grep -q "Extra scope" "$HOME/.claude/CLAUDE.md"
-  ln -s ${profilesOnly.xdg.configFile."agentbld/work.json".source} "$XDG_CONFIG_HOME/agentbld/work.json"
-  ${package}/bin/agentbld sync 2 --profile work
+  latest=$(readlink "$state/work/latest")
+  activate ${activation sync}
+  test "$(readlink "$state/work/latest")" = "$latest"
+
+  sed "s|/home/alice|$HOME|g" ${profile "work"} > "$XDG_CONFIG_HOME/agentbld/work.json"
+  ${package}/bin/agentbld sync 1 --profile work
   test -s "$HOME/.claude-work/CLAUDE.md"
+  if grep -q "Extra scope" "$HOME/.claude-work/CLAUDE.md"; then exit 1; fi
+  grep -q "Extra scope" "$HOME/.codex/AGENTS.md"
   touch "$out"
 ''

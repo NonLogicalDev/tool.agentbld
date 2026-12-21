@@ -1,16 +1,10 @@
-{ config, lib, pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   inherit (lib) mkOption types;
-  validName = name: builtins.match "[A-Za-z0-9][A-Za-z0-9_-]*" name != null;
-
   named = type: types.addCheck (types.attrsOf type)
-    (entries: lib.all validName (builtins.attrNames entries));
-
-  configuration = types.submodule (import ./configuration.nix {
-    inherit lib;
-    inherit (config.xdg) stateHome;
-  });
+    (entries: lib.all (name: builtins.match "[A-Za-z0-9][A-Za-z0-9_-]*" name != null)
+      (builtins.attrNames entries));
 in
 {
   options.programs.agentbld = {
@@ -24,19 +18,15 @@ in
     };
 
     configurations = mkOption {
-      type = named configuration;
+      type = named (types.submodule (import ./configuration.nix { inherit lib named; }));
       default = { };
-      description = "Named agentbld render commands to run on activation.";
+      description = "Source sections and their named profiles.";
     };
 
-    profiles = mkOption {
-      type = named (types.attrsOf (pkgs.formats.json { }).type);
-      default = { };
-      example.default = {
-        modes = [ "codex" ];
-        codex_dir = "~/.codex-work";
-      };
-      description = "Saved CLI settings for agentbld sync <number> --profile <name>.";
+    activations = mkOption {
+      type = types.listOf (types.submodule ./activation.nix);
+      default = [ ];
+      description = "Configuration and profile pairs to run in order on Home Manager activation.";
     };
   };
 }
