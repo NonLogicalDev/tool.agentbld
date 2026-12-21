@@ -201,15 +201,20 @@ See the [runnable examples](examples/#reference-and-skill-examples) for the sour
 | `prune` | Keep the five newest generations | State root with no active links to older generations |
 | `reset` | Back up Codex config and remove stale managed links | Codex destination and state root |
 
-- **Check exit codes**
-  - `0` — current
-  - `1` — stale
-  - `2` — error
-- **Numbered sync**
-  - Uses the saved files and options. Omit source flags.
-  - Leaves `latest` pointing to the newest generation.
-  - Repeat bare `--mode` names to select harnesses.
-  - Requires the current generation layout and `config.json`. Render into a fresh state directory when upgrading.
+### Exit codes
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| `0` | `ExitOK` | The command succeeded. For `check`, the newest generation and `latest` are current. |
+| `1` | `ExitStale` | `check` found no current generation or a stale `latest` link. |
+| `2` | `ExitError` | The command failed. See stderr for the cause. |
+
+### Numbered sync
+
+- Uses the saved files and options. Omit source flags.
+- Leaves `latest` pointing to the newest generation.
+- Repeat bare `--mode` names to select harnesses.
+- Requires the current generation layout and `config.json`. Render into a fresh state directory when upgrading.
 
 ```sh
 # Run from the directory that contains your sections/.

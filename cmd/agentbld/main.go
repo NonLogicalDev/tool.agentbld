@@ -13,7 +13,7 @@ var (
 )
 
 func main() {
-	os.Exit(internal.Main(buildVersion()))
+	os.Exit(int(internal.Main(buildVersion())))
 }
 
 func buildVersion() string {

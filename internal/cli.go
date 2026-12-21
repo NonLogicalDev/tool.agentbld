@@ -37,7 +37,16 @@ type generationFlags struct {
 	SaveProfile *string `placeholder:"NAME" help:"Save resolved sync settings to a named JSON profile after activation."`
 }
 
-func Main(version string) int {
+// ExitCode is the process status consumed by scripts and other callers.
+type ExitCode int
+
+const (
+	ExitOK    ExitCode = 0
+	ExitStale ExitCode = 1 // Only check reports a missing or out-of-date generation.
+	ExitError ExitCode = 2
+)
+
+func Main(version string) ExitCode {
 	var args cli
 	parser := kong.Must(&args,
 		kong.Name("agentbld"),
@@ -47,7 +56,7 @@ func Main(version string) int {
 	ctx, err := parser.Parse(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		return 2
+		return ExitError
 	}
 	args.operation = strings.Fields(ctx.Command())[0]
 	switch args.operation {
@@ -56,12 +65,12 @@ func Main(version string) int {
 	}
 	if args.operation == "modes" {
 		printModes(configuredHarnesses(&args))
-		return 0
+		return ExitOK
 	}
 	code, err := run(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		return 2
+		return ExitError
 	}
 	return code
 }
@@ -104,119 +113,119 @@ func printConfig(command string, registry engine.Registry, s engine.Snapshot, nu
 	return nil
 }
 
-func run(a cli) (int, error) {
+func run(a cli) (ExitCode, error) {
 	switch a.operation {
 	case "config paths":
-		return 0, printPaths(a)
+		return ExitOK, printPaths(a)
 	case "profile list":
-		return 0, listProfiles()
+		return ExitOK, listProfiles()
 	case "profile show":
-		return 0, showProfile(a.Profile.Show.Name)
+		return ExitOK, showProfile(a.Profile.Show.Name)
 	}
 	registry := configuredHarnesses(&a)
 	if a.operation == "sync" && a.Sync.Profile != nil {
 		if err := loadSyncProfile(&a, registry, *a.Sync.Profile); err != nil {
-			return 2, err
+			return ExitError, err
 		}
 	}
 	root, err := renderRoot(a.RenderDir)
 	if err != nil {
-		return 2, err
+		return ExitError, err
 	}
 	if a.operation == "sync" {
 		return runNumberedSync(a, registry, root)
 	}
 	if (a.operation == "prune" || a.operation == "reset") && len(a.Mode) > 0 {
-		return 2, fmt.Errorf("--mode applies to render and check")
+		return ExitError, fmt.Errorf("--mode applies to render and check")
 	}
 	if len(a.SectionsDirs) == 0 && (a.operation == "render" || a.operation == "check") {
-		return 2, fmt.Errorf("at least one --sections-dir is required")
+		return ExitError, fmt.Errorf("at least one --sections-dir is required")
 	}
 	var sections []string
 	for _, section := range a.SectionsDirs {
 		p, e := engine.Absolute(section)
 		if e != nil {
-			return 2, e
+			return ExitError, e
 		}
 		sections = append(sections, p)
 	}
 	modes, e := parseModes(a.Mode, registry)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	stub := engine.Snapshot{}
 	for _, name := range engine.SortedKeys(modes) {
 		handler, ok := registry[name]
 		if !ok {
-			return 2, fmt.Errorf("unsupported harness %q", name)
+			return ExitError, fmt.Errorf("unsupported harness %q", name)
 		}
 		value, err := handler.Stub(modes[name], sections, root)
 		if err != nil {
-			return 2, err
+			return ExitError, err
 		}
 		stub[name] = value
 	}
 	destinations, e := resolveSyncDestinations(registry, stub)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	if e = printConfig(a.operation, registry, stub, 0, destinations); e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	if a.operation == "reset" {
 		for _, p := range sections {
 			if len(a.SectionsDirs) > 0 && (engine.IsLink(p) || !engine.IsDir(p)) {
-				return 2, fmt.Errorf("missing or invalid sections directory: %s", p)
+				return ExitError, fmt.Errorf("missing or invalid sections directory: %s", p)
 			}
 		}
 		for _, name := range engine.SortedKeys(stub) {
 			if reset := registry[name].Reset; reset != nil {
 				if err := reset(destinations[name], root); err != nil {
-					return 2, err
+					return ExitError, err
 				}
 			}
 		}
-		return 0, nil
+		return ExitOK, nil
 	}
 	if a.operation == "prune" {
 		// A missing root has nothing to prune; do not create it just for a lock.
 		if _, err := os.Lstat(root); os.IsNotExist(err) {
-			return 0, registry.Prune(root)
+			return ExitOK, registry.Prune(root)
 		} else if err != nil {
-			return 2, err
+			return ExitError, err
 		}
 		unlock, err := engine.LockRenderRoot(root, false)
 		if err != nil {
-			return 2, err
+			return ExitError, err
 		}
 		defer unlock()
-		return 0, registry.Prune(root)
+		return ExitOK, registry.Prune(root)
 	}
 	plans := map[string]*engine.RenderPlan{}
 	snap := engine.Snapshot{}
 	for _, name := range engine.SortedKeys(modes) {
 		handler, ok := registry[name]
 		if !ok {
-			return 2, fmt.Errorf("unsupported harness %q", name)
+			return ExitError, fmt.Errorf("unsupported harness %q", name)
 		}
 		next, value, err := handler.Build(registry, modes[name], sections, root)
 		if err != nil {
-			return 2, err
+			return ExitError, err
 		}
 		plans[name] = next
 		snap[name] = value
 	}
 	if len(plans) == 0 {
-		return 2, fmt.Errorf("no supported harness selected")
+		return ExitError, fmt.Errorf("no supported harness selected")
 	}
 	metadata, e := engine.SnapshotBytes(snap)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	if a.operation == "check" {
 		gens, e := registry.DiscoverGenerations(root)
 		if e != nil {
-			return 2, e
+			return ExitError, e
 		}
 		latest := ""
 		if len(gens) > 0 {
@@ -229,51 +238,51 @@ func run(a cli) (int, error) {
 		}
 		engine.SummaryPlans(plans, latest, status)
 		if !ok {
-			return 1, nil
+			return ExitStale, nil
 		}
-		return 0, nil
+		return ExitOK, nil
 	}
 	unlock, e := engine.LockRenderRoot(root, true)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	defer unlock()
 	gen, e := registry.PerformRenderPlans(root, plans, metadata)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	if a.Render.Sync {
 		destinations, err := resolveSyncDestinations(registry, snap)
 		if err != nil {
-			return 2, err
+			return ExitError, err
 		}
-		return 0, activateHarnesses(registry, gen, root, snap, snap, destinations)
+		return ExitOK, activateHarnesses(registry, gen, root, snap, snap, destinations)
 	}
-	return 0, nil
+	return ExitOK, nil
 }
-func runNumberedSync(a cli, registry engine.Registry, root string) (int, error) {
+func runNumberedSync(a cli, registry engine.Registry, root string) (ExitCode, error) {
 	if a.Sync.Number <= 0 {
-		return 2, fmt.Errorf("sync requires a positive generation number")
+		return ExitError, fmt.Errorf("sync requires a positive generation number")
 	}
 	if len(a.SectionsDirs) > 0 {
-		return 2, fmt.Errorf("sync uses the generation's saved sources; do not supply --sections-dir")
+		return ExitError, fmt.Errorf("sync uses the generation's saved sources; do not supply --sections-dir")
 	}
 	var profilePath string
 	if a.Sync.SaveProfile != nil {
 		path, err := profileFile(*a.Sync.SaveProfile)
 		if err != nil {
-			return 2, err
+			return ExitError, err
 		}
 		profilePath = path
 	}
 	unlock, err := engine.LockRenderRoot(root, false)
 	if err != nil {
-		return 2, err
+		return ExitError, err
 	}
 	defer unlock()
 	gens, e := registry.DiscoverGenerations(root)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	gen := ""
 	for _, g := range gens {
@@ -283,11 +292,11 @@ func runNumberedSync(a cli, registry engine.Registry, root string) (int, error) 
 		}
 	}
 	if gen == "" {
-		return 2, fmt.Errorf("generation number %d not found in %s", a.Sync.Number, root)
+		return ExitError, fmt.Errorf("generation number %d not found in %s", a.Sync.Number, root)
 	}
 	snap, e := registry.ReadSnapshot(gen)
 	if e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	selected := engine.Snapshot{}
 	if len(a.Mode) == 0 {
@@ -297,35 +306,35 @@ func runNumberedSync(a cli, registry engine.Registry, root string) (int, error) 
 	} else {
 		for _, name := range a.Mode {
 			if strings.Contains(name, ":") {
-				return 2, fmt.Errorf("sync mode filters must be bare harness names")
+				return ExitError, fmt.Errorf("sync mode filters must be bare harness names")
 			}
 			if _, ok := selected[name]; ok {
-				return 2, fmt.Errorf("duplicate sync mode filter %q", name)
+				return ExitError, fmt.Errorf("duplicate sync mode filter %q", name)
 			}
 			value, ok := snap[name]
 			if !ok {
-				return 2, fmt.Errorf("generation does not contain harness %q", name)
+				return ExitError, fmt.Errorf("generation does not contain harness %q", name)
 			}
 			selected[name] = value
 		}
 	}
 	destinations, err := resolveSyncDestinations(registry, selected)
 	if err != nil {
-		return 2, err
+		return ExitError, err
 	}
 	if e = printConfig("sync", registry, selected, a.Sync.Number, destinations); e != nil {
-		return 2, e
+		return ExitError, e
 	}
 	if err := activateHarnesses(registry, gen, root, snap, selected, destinations); err != nil {
-		return 2, err
+		return ExitError, err
 	}
 	if profilePath != "" {
 		if err := saveSyncProfile(profilePath, resolvedSyncProfile(root, selected, destinations)); err != nil {
-			return 2, fmt.Errorf("sync succeeded but saving profile %s failed: %w", profilePath, err)
+			return ExitError, fmt.Errorf("sync succeeded but saving profile %s failed: %w", profilePath, err)
 		}
 		fmt.Printf("saved profile: %s\n", profilePath)
 	}
-	return 0, nil
+	return ExitOK, nil
 }
 func resolveSyncDestinations(registry engine.Registry, selected engine.Snapshot) (map[string]engine.Destination, error) {
 	destinations := map[string]engine.Destination{}
