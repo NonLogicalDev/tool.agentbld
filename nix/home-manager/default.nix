@@ -3,7 +3,11 @@
 let
   cfg = config.programs.agentbld;
 
-  renderArgs = import ./render-args.nix { inherit cfg lib; };
+  render = configuration:
+    let
+      args = import ./render-args.nix { inherit lib; cfg = configuration; };
+    in
+    "run ${lib.getExe cfg.package} render ${args}";
 
   profileFile = name: profile:
     lib.nameValuePair "agentbld/${name}.json" {
@@ -17,16 +21,8 @@ in
     home.packages = [ cfg.package ];
     xdg.configFile = lib.mapAttrs' profileFile cfg.profiles;
 
-    assertions = [
-      {
-        assertion = cfg.syncOnActivation -> cfg.sectionsDirs != [ ];
-        message = "Set programs.agentbld.sectionsDirs before enabling syncOnActivation.";
-      }
-    ];
-
-    home.activation.agentbld = lib.mkIf (cfg.sectionsDirs != [ ])
-      (lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-        run ${lib.getExe cfg.package} render ${renderArgs}
-      '');
+    home.activation.agentbld = lib.mkIf (cfg.configurations != { })
+      (lib.hm.dag.entryAfter [ "linkGeneration" ]
+        (lib.concatMapStringsSep "\n" render (lib.attrValues cfg.configurations)));
   };
 }

@@ -72,17 +72,23 @@ Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake.
 {
   programs.agentbld = {
     enable = true;
-    sectionsDirs = [ ./sections ];
-    modes.codex.plugin = "skills";
-    modes.opencode = { };
+    configurations.default = {
+      sectionsDirs = [ ./sections ];
+      modes.codex.plugin = "skills";
+      modes.opencode = { };
+    };
+
+    profiles.default.modes = [ "opencode" ];
   };
 }
 ```
 
-- Set only `enable = true` to install the CLI.
-- Set `sectionsDirs` to render on activation. Later directories take precedence. Use a Nix path such as `./sections` to copy the source into the Nix store or an absolute string to read a local checkout at activation time.
-- Set `syncOnActivation = true` to sync the rendered generation. Without an explicit mode, agentbld uses Codex. With explicit modes, it selects only the listed tools.
-- Use [the Home Manager example](examples/nix/home.nix) to preview all three tools and define a [sync profile](#sync-profiles). See [options.nix](nix/home-manager/options.nix) for destination overrides.
+- `enable = true` installs the CLI.
+- Each [configuration](nix/home-manager/configuration.nix) runs `agentbld render` on activation. Set `syncOnActivation = true` inside a configuration to add `--sync`. Give configurations that sync the same tool distinct destinations.
+- `configurations.default` uses the CLI state directory. Other configurations keep separate histories under `$XDG_STATE_HOME/agentbld/.configurations/<name>`. Set `renderDir` to choose another path.
+- Each [profile](#sync-profiles) writes a JSON file for numbered sync. For example, `agentbld sync 1 --profile default` selects only OpenCode. A matching name does not select a profile during render.
+
+The [Home Manager example](examples/nix/home.nix) defines two configurations and two independent profiles. Use Nix paths for sections that belong in the store or absolute strings for local checkouts. Later entries in `sectionsDirs` take precedence.
 
 ### Nix without flakes
 

@@ -1,16 +1,16 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   inherit (lib) mkOption types;
+  validName = name: builtins.match "[A-Za-z0-9][A-Za-z0-9_-]*" name != null;
 
-  directory = flag: mkOption {
-    type = types.nullOr (types.strMatching "/.*");
-    default = null;
-    description = "Absolute path for --${flag}. Leave unset to use the CLI default.";
-  };
+  named = type: types.addCheck (types.attrsOf type)
+    (entries: lib.all validName (builtins.attrNames entries));
 
-  validProfileName = name: builtins.match "[A-Za-z0-9][A-Za-z0-9_-]*" name != null;
-  profileType = types.attrsOf (pkgs.formats.json { }).type;
+  configuration = types.submodule (import ./configuration.nix {
+    inherit lib;
+    inherit (config.xdg) stateHome;
+  });
 in
 {
   options.programs.agentbld = {
@@ -23,36 +23,20 @@ in
       description = "The agentbld package to install and run during activation.";
     };
 
-    sectionsDirs = mkOption {
-      type = types.listOf types.path;
-      default = [ ];
-      example = lib.literalExpression ''[ ./sections "/home/alice/work/sections" ]'';
-      description = ''
-        Render these section directories in order on activation. Later directories take precedence.
-        Nix paths enter the store. Absolute strings refer to directories on the machine.
-        Leave empty to install the CLI without rendering.
-      '';
+    configurations = mkOption {
+      type = named configuration;
+      default = { };
+      description = "Named agentbld render commands to run on activation.";
     };
 
-    syncOnActivation = lib.mkEnableOption "syncing the rendered generation on activation";
-    modes = import ./modes.nix { inherit lib; };
-
-    renderDir = directory "render-dir";
-    codexDir = directory "codex-dir";
-    codexMarketplaceHome = directory "codex-marketplace-home";
-    claudeDir = directory "claude-dir";
-    claudeMarketplaceDir = directory "claude-marketplace-dir";
-    opencodeDir = directory "opencode-dir";
-
     profiles = mkOption {
-      type = types.addCheck (types.attrsOf profileType)
-        (profiles: lib.all validProfileName (builtins.attrNames profiles));
+      type = named (types.attrsOf (pkgs.formats.json { }).type);
       default = { };
-      example.work = {
+      example.default = {
         modes = [ "codex" ];
         codex_dir = "~/.codex-work";
       };
-      description = "Named JSON profiles for agentbld sync <number> --profile <name>.";
+      description = "Saved CLI settings for agentbld sync <number> --profile <name>.";
     };
   };
 }

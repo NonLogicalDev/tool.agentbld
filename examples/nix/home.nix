@@ -2,21 +2,27 @@
 {
   programs.agentbld = {
     enable = true;
-    sectionsDirs = [ ../input-sections ];
 
-    # Preview the generation first. Set this to true to update the selected tools.
-    syncOnActivation = false;
-
-    modes = {
-      codex = {
-        plugin = "skills";
-        plugin_name = "demo";
+    # Each configuration runs agentbld render on activation.
+    configurations.default = {
+      sectionsDirs = [ ../input-sections ];
+      modes = {
+        codex = {
+          plugin = "skills";
+          plugin_name = "demo";
+        };
+        claude = { };
+        opencode.plugins = false;
       };
-      claude = { };
-      opencode.plugins = false;
     };
 
-    # Use with agentbld sync <number> --profile work.
+    configurations.review = {
+      sectionsDirs = [ ../input-sections ];
+      modes.codex.skills = false;
+    };
+
+    # Select either profile explicitly with agentbld sync <number> --profile <name>.
+    profiles.default.modes = [ "opencode" ];
     profiles.work = {
       modes = [ "claude" ];
       claude_dir = "~/.claude-work";
