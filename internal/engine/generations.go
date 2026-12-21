@@ -287,29 +287,8 @@ func (registry Registry) PerformRenderPlans(root string, plans map[string]*Rende
 	if e = os.WriteFile(filepath.Join(candidate, SnapshotFile), config, 0644); e != nil {
 		return "", e
 	}
-	for name, p := range plans {
-		base := filepath.Join(candidate, name)
-		if e = os.MkdirAll(base, 0755); e != nil {
-			return "", e
-		}
-		instruction := p.InstructionsName
-		if e = os.WriteFile(filepath.Join(base, instruction), []byte(p.Agents), 0644); e != nil {
-			return "", e
-		}
-		for _, dir := range SortedKeys(p.Dirs) {
-			if e = os.MkdirAll(filepath.Join(base, dir), 0755); e != nil {
-				return "", e
-			}
-		}
-		for _, rel := range SortedKeys(p.Files) {
-			target := filepath.Join(base, rel)
-			if e = os.MkdirAll(filepath.Dir(target), 0755); e != nil {
-				return "", e
-			}
-			if e = CopyPlanFile(p, rel, target); e != nil {
-				return "", e
-			}
-		}
+	if e = writeHarnessTrees(candidate, plans); e != nil {
+		return "", e
 	}
 	var paths []string
 	if e = walk(candidate, func(path string, _ os.DirEntry) error { paths = append(paths, path); return nil }); e != nil {
@@ -342,4 +321,44 @@ func (registry Registry) PerformRenderPlans(root string, plans map[string]*Rende
 	}
 	SummaryPlans(plans, dest, "created")
 	return dest, nil
+}
+
+// WriteBuild writes only the harness payloads. The caller owns their lifecycle.
+func WriteBuild(output string, plans map[string]*RenderPlan) error {
+	if err := os.Mkdir(output, 0755); err != nil {
+		return err
+	}
+	if err := writeHarnessTrees(output, plans); err != nil {
+		os.RemoveAll(output)
+		return err
+	}
+	return nil
+}
+
+func writeHarnessTrees(candidate string, plans map[string]*RenderPlan) error {
+	for name, p := range plans {
+		base := filepath.Join(candidate, name)
+		if e := os.MkdirAll(base, 0755); e != nil {
+			return e
+		}
+		instruction := p.InstructionsName
+		if e := os.WriteFile(filepath.Join(base, instruction), []byte(p.Agents), 0644); e != nil {
+			return e
+		}
+		for _, dir := range SortedKeys(p.Dirs) {
+			if e := os.MkdirAll(filepath.Join(base, dir), 0755); e != nil {
+				return e
+			}
+		}
+		for _, rel := range SortedKeys(p.Files) {
+			target := filepath.Join(base, rel)
+			if e := os.MkdirAll(filepath.Dir(target), 0755); e != nil {
+				return e
+			}
+			if e := CopyPlanFile(p, rel, target); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
 }

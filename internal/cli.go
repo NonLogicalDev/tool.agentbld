@@ -18,6 +18,7 @@ type cli struct {
 	SectionsDirs []string         `name:"sections-dir" type:"path" sep:"none" help:"Sections directory; repeat in precedence order."`
 	RenderDir    string           `type:"path" help:"Rendered generations directory (default: $XDG_STATE_HOME/agentbld or $HOME/.local/state/agentbld)."`
 	Mode         []string         `name:"mode" sep:"none" help:"Harness mode; repeat once per harness. For sync, bare names select saved harnesses. Run 'agentbld modes' for options."`
+	Build        buildFlags       `cmd:"" help:"Build harness trees from JSON without generation state."`
 	Render       renderFlags      `cmd:"" help:"Create or reuse an immutable generation."`
 	Check        struct{}         `cmd:"" help:"Check whether the latest generation matches the source."`
 	Sync         generationFlags  `cmd:"" help:"Activate an existing generation by number."`
@@ -123,6 +124,9 @@ func run(a cli) (ExitCode, error) {
 		return ExitOK, showProfile(a.Profile.Show.Name)
 	}
 	registry := configuredHarnesses(&a)
+	if a.operation == "build" {
+		return ExitOK, runBuild(a, registry)
+	}
 	if a.operation == "sync" && a.Sync.Profile != nil {
 		if err := loadSyncProfile(&a, registry, *a.Sync.Profile); err != nil {
 			return ExitError, err
@@ -201,22 +205,9 @@ func run(a cli) (ExitCode, error) {
 		defer unlock()
 		return ExitOK, registry.Prune(root)
 	}
-	plans := map[string]*engine.RenderPlan{}
-	snap := engine.Snapshot{}
-	for _, name := range engine.SortedKeys(modes) {
-		handler, ok := registry[name]
-		if !ok {
-			return ExitError, fmt.Errorf("unsupported harness %q", name)
-		}
-		next, value, err := handler.Build(registry, modes[name], sections, root)
-		if err != nil {
-			return ExitError, err
-		}
-		plans[name] = next
-		snap[name] = value
-	}
-	if len(plans) == 0 {
-		return ExitError, fmt.Errorf("no supported harness selected")
+	plans, snap, e := buildPlans(registry, modes, sections, root)
+	if e != nil {
+		return ExitError, e
 	}
 	metadata, e := engine.SnapshotBytes(snap)
 	if e != nil {

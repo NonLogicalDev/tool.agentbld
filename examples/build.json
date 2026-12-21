@@ -1,0 +1,8 @@
+{
+  "sections_dirs": ["input-sections"],
+  "modes": {
+    "codex": { "plugin": "skills" },
+    "claude": {},
+    "opencode": { "plugins": false }
+  }
+}

@@ -13,6 +13,8 @@
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = nixpkgs.lib.systems.flakeExposed;
 
+      flake.lib = import ./nix/lib { inherit (nixpkgs) lib; };
+
       flake.homeModules = {
         agentbld = { lib, pkgs, ... }: {
           imports = [ ./nix/home-manager ];
@@ -26,6 +28,11 @@
           revision = self.rev or (self.dirtyRev or null);
         };
         packages.default = config.packages.agentbld;
+
+        checks.library = import ./nix/tests/library.nix {
+          inherit pkgs;
+          agentbld = self;
+        };
 
         checks.home-manager = import ./nix/tests/home-manager.nix {
           inherit pkgs home-manager;

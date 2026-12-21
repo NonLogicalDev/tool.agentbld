@@ -64,6 +64,36 @@ nix profile install github:NonLogicalDev/tool.agentbld
 
 From a checkout, run `nix run . -- --version` or build with `nix build .`.
 
+### Build from JSON
+
+Use `build` when another tool owns versioning. It writes one directory per harness under a new output directory. It leaves the home directory, generation history and `latest` untouched.
+
+```sh
+agentbld build --spec examples/build.json --output ./result
+printf '%s\n' '{"sections_dirs":["examples/input-sections"],"modes":{"opencode":{}}}' |
+  agentbld build --spec - --output ./opencode-result
+```
+
+- `sections_dirs` lists source directories in precedence order. Relative paths start at the [spec file](examples/build.json) or the working directory for stdin.
+- `modes` maps harness names to their [mode options](#harnesses). Omitting it selects Codex.
+- The output contains the same harness trees as `render`. Destination placeholders remain unresolved. Plugin installation and marketplace updates happen during sync.
+
+### Nix library
+
+Use [the flake library](nix/lib/default.nix) with your own package set. [The standalone example](examples/nix/build.nix) uses all three harnesses.
+
+```nix
+agentbld.lib.build {
+  inherit pkgs;
+  spec = agentbld.lib.mkSpec {
+    sectionsDirs = [ ./sections ];
+    modes.opencode = { };
+  };
+}
+```
+
+`mkSpec` returns a Nix attribute set ready for JSON serialization. You can also pass the JSON fields directly as `spec`. Use store-backed inputs for sandboxed builds. The result is a derivation you can reference as `"${output}/opencode/AGENTS.md"`. Override `package` or `name` on `build` when needed.
+
 ### Home Manager
 
 Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake. Include `inputs.agentbld.homeModules.default` in your Home Manager module list. The same module is available as `inputs.agentbld.homeModules.agentbld` or directly from [nix/home-manager](nix/home-manager/).
@@ -193,6 +223,7 @@ See the [runnable examples](examples/#reference-and-skill-examples) for the sour
 
 | Command | Use it to | Input |
 | --- | --- | --- |
+| `build` | Write harness trees without generation state | JSON spec and new output directory |
 | `render` | Create or reuse a generation | Source sections |
 | `render --sync` | Render and activate that exact generation | Source sections and destinations |
 | `check` | Verify the newest generation and `latest` without writing | Source sections and render options |
