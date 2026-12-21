@@ -103,7 +103,7 @@ Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake.
   programs.agentbld = {
     enable = true;
 
-    configurations.personal = {
+    configurations.default = {
       sectionsDirs = [ ./sections ];
       profiles.default.modes.codex = { };
       profiles.work = {
@@ -114,8 +114,8 @@ Add `inputs.agentbld.url = "github:NonLogicalDev/tool.agentbld";` to your flake.
     };
 
     activations = [
-      { configuration = "personal"; }
-      { configuration = "personal"; profile = "work"; sync = false; }
+      { configuration = "default"; }
+      { configuration = "default"; profile = "work"; sync = false; }
     ];
   };
 }
@@ -130,12 +130,12 @@ Set `cliProfile` to export a [sync profile](#sync-profiles) for numbered replay.
 
 #### Layer work sections over personal sections
 
-Define the shared sources in your personal Home Manager module.
+Use the default configuration in your personal Home Manager module. A plain list has order 1000.
 
 ```nix
 # personal.nix
 {
-  programs.agentbld.configurations.personal.sectionsDirs = [ ./personal/sections ];
+  programs.agentbld.configurations.default.sectionsDirs = [ ./personal/sections ];
 }
 ```
 
@@ -145,14 +145,16 @@ Import the following module only on work machines. Use the same configuration na
 # work.nix
 { lib, ... }:
 {
-  programs.agentbld.configurations.personal.sectionsDirs = lib.mkAfter [
+  programs.agentbld.configurations.default.sectionsDirs = lib.mkAfter [
     ./company/sections
     ./team/sections
   ];
 }
 ```
 
-For a fragment with the same filename in all three directories, the team version wins. Other personal fragments remain available. Every profile under `personal` sees the combined sources. Use a separate configuration if only some profiles should include work material.
+If company and team sections come from separate modules, use `lib.mkOrder 1200` for company and `lib.mkOrder 1400` for team. Leave the personal list unweighted.
+
+For a fragment with the same filename in all three directories, the team version wins. Other personal fragments remain available. Every profile under `configurations.default` sees the combined sources. Use a separate configuration if only some profiles should include work material.
 
 ### Nix without flakes
 

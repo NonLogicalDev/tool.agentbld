@@ -26,11 +26,11 @@ let
 
   implicit = configure {
     enable = true;
-    configurations.personal = {
+    configurations.default = {
       sectionsDirs = [ ../../examples/input-sections ];
       profiles.work.modes.claude = { };
     };
-    activations = [ { configuration = "personal"; } ];
+    activations = [ { configuration = "default"; } ];
   };
 
   extra = pkgs.runCommand "extra-sections" { } ''
@@ -40,27 +40,36 @@ let
 
   personal = { programs.agentbld.configurations = example.configurations; };
   work = { lib, ... }: {
-    programs.agentbld.configurations.personal.sectionsDirs = lib.mkAfter [ "${extra}" ];
+    programs.agentbld.configurations.default.sectionsDirs = lib.mkAfter [ "${extra}" ];
   };
 
-  sources = imports: (configureWith imports { enable = true; }).programs.agentbld.configurations.personal.sectionsDirs;
+  company = { lib, ... }: {
+    programs.agentbld.configurations.default.sectionsDirs = lib.mkOrder 1200 [ "/company" ];
+  };
+  team = { lib, ... }: {
+    programs.agentbld.configurations.default.sectionsDirs = lib.mkOrder 1400 [ "/team" ];
+  };
+
+  sources = imports: (configureWith imports { enable = true; }).programs.agentbld.configurations.default.sectionsDirs;
   expected = [ ../../examples/input-sections "${extra}" ];
 
   sync = configureWith [ personal work ] {
     enable = true;
     configurations.unused.sectionsDirs = [ "/unused" ];
     activations = [
-      { configuration = "personal"; }
-      { configuration = "personal"; profile = "work"; }
+      { configuration = "default"; }
+      { configuration = "default"; profile = "work"; }
     ];
   };
 
   activation = cfg: pkgs.writeText "activate-agentbld" cfg.home.activation.agentbld.data;
   profile = name: sync.xdg.configFile."agentbld/${name}.json".source;
 in
+assert sources [ team personal company ] == [ ../../examples/input-sections "/company" "/team" ];
 assert sources [ personal work ] == expected;
 assert sources [ work personal ] == expected;
-assert pkgs.lib.hasInfix "/personal/default" implicit.home.activation.agentbld.data;
+assert (builtins.fromJSON preview.xdg.configFile."agentbld/default.json".text).render_dir == "/home/alice/.local/state/agentbld";
+assert pkgs.lib.hasInfix "--render-dir=/home/alice/.local/state/agentbld" implicit.home.activation.agentbld.data;
 assert !(disabled.home.activation ? agentbld);
 assert !(builtins.elem package disabled.home.packages);
 assert builtins.elem package cli.home.packages;
@@ -73,7 +82,8 @@ pkgs.runCommand "agentbld-home-manager" { } ''
   export XDG_CONFIG_HOME="$HOME/.config"
   export XDG_STATE_HOME="$HOME/.local/state"
   mkdir -p "$XDG_CONFIG_HOME/agentbld"
-  state="$XDG_STATE_HOME/agentbld/.configurations/personal"
+  state="$XDG_STATE_HOME/agentbld"
+  workState="$state/.configurations/default/work"
 
   # Substitute the sandbox home for the fixture's declared home.
   activate() {
@@ -87,11 +97,11 @@ pkgs.runCommand "agentbld-home-manager" { } ''
   test ! -e "$XDG_STATE_HOME"
 
   activate ${activation preview}
-  grep -q "^## Team workflow" "$state/default/latest/codex/AGENTS.md"
-  test -s "$state/default/latest/opencode/AGENTS.md"
-  test ! -e "$state/default/latest/claude"
-  test -s "$state/work/latest/claude/CLAUDE.md"
-  test ! -e "$state/work/latest/opencode"
+  grep -q "^## Team workflow" "$state/latest/codex/AGENTS.md"
+  test -s "$state/latest/opencode/AGENTS.md"
+  test ! -e "$state/latest/claude"
+  test -s "$workState/latest/claude/CLAUDE.md"
+  test ! -e "$workState/latest/opencode"
   test ! -e "$HOME/.codex"
   test ! -e "$HOME/.codex-work"
 
@@ -105,9 +115,9 @@ pkgs.runCommand "agentbld-home-manager" { } ''
   test -s "$HOME/.codex/skills/Code_DesignPlan/SKILL.md"
   test ! -e "$HOME/.codex-work/skills/Code_DesignPlan"
 
-  latest=$(readlink "$state/work/latest")
+  latest=$(readlink "$workState/latest")
   activate ${activation sync}
-  test "$(readlink "$state/work/latest")" = "$latest"
+  test "$(readlink "$workState/latest")" = "$latest"
 
   sed "s|/home/alice|$HOME|g" ${profile "work"} > "$XDG_CONFIG_HOME/agentbld/work.json"
   ${package}/bin/agentbld sync 1 --profile work

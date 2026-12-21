@@ -3,7 +3,7 @@
   programs.agentbld = {
     enable = true;
 
-    configurations.personal = {
+    configurations.default = {
       sectionsDirs = [ ../input-sections ];
 
       profiles.default = {
@@ -24,8 +24,8 @@
 
     # Preview both profiles. Remove sync = false to deploy a profile.
     activations = [
-      { configuration = "personal"; sync = false; }
-      { configuration = "personal"; profile = "work"; sync = false; }
+      { configuration = "default"; sync = false; }
+      { configuration = "default"; profile = "work"; sync = false; }
     ];
   };
 }
