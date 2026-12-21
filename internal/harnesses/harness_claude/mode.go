@@ -160,5 +160,5 @@ func Destination(path string) (string, error) {
 		}
 		path = filepath.Join(home, ".claude")
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }

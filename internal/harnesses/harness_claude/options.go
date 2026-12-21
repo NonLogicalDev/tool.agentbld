@@ -52,5 +52,5 @@ func claudeMarketplacePath(path string) (string, error) {
 		}
 		path = filepath.Join(data, "agentbld", "claude-marketplace")
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }

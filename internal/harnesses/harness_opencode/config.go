@@ -27,7 +27,7 @@ func Destination(path string) (string, error) {
 			path = filepath.Join(base, "opencode")
 		}
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }
 
 // discoverOpenCodePlugins selects flat native modules, with later layers winning.

@@ -7,7 +7,7 @@ import (
 )
 
 // DefaultHome resolves the user's home alias so default paths stay consistent
-// on systems where /home is a symlink. Explicit paths retain their spelling.
+// on systems where /home is a symlink. Leave links below the home directory alone.
 func DefaultHome() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -32,6 +32,28 @@ func Absolute(p string) (string, error) {
 		p = filepath.Join(h, p[1:])
 	}
 	return filepath.Abs(p)
+}
+
+// HomePath keeps render roots and destinations under the same spelling of HOME.
+// Mixing an XDG path under /home with a target under /var/home breaks relative links.
+func HomePath(path string) (string, error) {
+	abs, err := Absolute(path)
+	if err != nil {
+		return "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return abs, nil
+	}
+	rel, err := filepath.Rel(home, abs)
+	if err != nil || !filepath.IsLocal(rel) {
+		return abs, nil
+	}
+	resolved, err := DefaultHome()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolved, rel), nil
 }
 
 // RejectSymlinkAncestors checks the path and its parents without following links.

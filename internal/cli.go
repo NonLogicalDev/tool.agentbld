@@ -78,7 +78,7 @@ func renderRoot(path string) (string, error) {
 		}
 		path = filepath.Join(state, "agentbld")
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }
 func printConfig(command string, registry engine.Registry, s engine.Snapshot, number int, resolved map[string]engine.Destination) error {
 	fields := map[string]any{"command": command, "generation": number, "modes": s}

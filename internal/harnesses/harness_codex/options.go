@@ -67,7 +67,7 @@ func marketplacePath(a *Options) (string, error) {
 		}
 		path = filepath.Join(home, ".agents", "plugins")
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }
 func codexPath(path string) (string, error) {
 	if path == "" {
@@ -80,5 +80,5 @@ func codexPath(path string) (string, error) {
 			path = filepath.Join(home, ".codex")
 		}
 	}
-	return engine.Absolute(path)
+	return engine.HomePath(path)
 }

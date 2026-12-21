@@ -105,8 +105,14 @@ func TestCLIDefaultDestinations(t *testing.T) {
 }
 
 func TestDefaultHomeSymlinkUsesCanonicalDestinations(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) { checkHomeAlias(t, false) })
+	t.Run("explicit render root and XDG config", func(t *testing.T) { checkHomeAlias(t, true) })
+}
+
+func checkHomeAlias(t *testing.T, explicit bool) {
+	t.Helper()
 	f := newContractFixture(t)
-	home := filepath.Join(f.root, "home")
+	home := filepath.Join(f.root, "var", "home", "alice")
 	alias := filepath.Join(f.root, "home-alias")
 	if err := os.MkdirAll(home, 0755); err != nil {
 		t.Fatal(err)
@@ -114,25 +120,32 @@ func TestDefaultHomeSymlinkUsesCanonicalDestinations(t *testing.T) {
 	if err := os.Symlink(home, alias); err != nil {
 		t.Fatal(err)
 	}
-	var env []string
-	for _, item := range os.Environ() {
-		key, _, _ := strings.Cut(item, "=")
-		if key != "HOME" && key != "XDG_STATE_HOME" && key != "CODEX_HOME" {
-			env = append(env, item)
-		}
+	env := []string{"HOME=" + alias}
+	args := []string{
+		"render", "--sync", "--sections-dir", filepath.Join(f.config, "sections"),
+		"--mode", `codex:{"plugin":"skills"}`, "--mode=claude", "--mode=opencode",
 	}
-	env = append(env, "HOME="+alias)
-	args := []string{"render", "--sync", "--sections-dir", filepath.Join(f.config, "sections"), "--mode", `codex:{"plugin":"skills"}`}
+	replay := []string{"sync", "1"}
+	if explicit {
+		env = append(env, "XDG_CONFIG_HOME="+filepath.Join(alias, ".config"))
+		root := filepath.Join(alias, ".local/state/agentbld/.configurations/personal/work")
+		args = append(args, "--render-dir", root)
+		replay = append(replay, "--render-dir", root)
+	}
 	cmd := exec.Command(contractBinary, args...)
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("render with symlinked home: %v\n%s", err, out)
 	}
-	f.symlink(filepath.Join(home, ".codex", "AGENTS.md"))
+	for _, file := range []string{".codex/AGENTS.md", ".claude/CLAUDE.md", ".config/opencode/AGENTS.md"} {
+		link := filepath.Join(home, file)
+		f.symlink(link)
+		f.resolved(link)
+	}
 	if _, err := os.Stat(filepath.Join(home, ".agents/plugins/skillset/.codex-plugin/plugin.json")); err != nil {
 		t.Fatal(err)
 	}
-	cmd = exec.Command(contractBinary, "sync", "1")
+	cmd = exec.Command(contractBinary, replay...)
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("repeat default sync with symlinked home: %v\n%s", err, out)
